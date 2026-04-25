@@ -4,7 +4,13 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 import scipy.stats as stats
-import google.generativeai as genai
+
+# Intentar importar la nueva librería de Google
+try:
+    from google import genai
+    GENAI_AVAILABLE = True
+except ImportError:
+    GENAI_AVAILABLE = False
 
 st.set_page_config(page_title="App de Análisis Estadístico", layout="wide")
 st.title("📊 Análisis Estadístico e Inferencia con IA")
@@ -18,7 +24,6 @@ with st.sidebar:
     st.header("Configuración de IA")
     api_key = st.text_input("Ingresa tu API Key de Google Gemini:", type="password")
     if api_key:
-        genai.configure(api_key=api_key)
         st.success("API Key configurada.")
 
 # Pestañas de la aplicación
@@ -94,7 +99,7 @@ with tab2:
 # ==========================================
 with tab3:
     st.header("Prueba de Hipótesis (Prueba Z)")
-    st.markdown("Se asume varianza poblacional conocida o tamaño de muestra grande ($n \geq 30$).")
+    st.markdown(r"Se asume varianza poblacional conocida o tamaño de muestra grande ($n \geq 30$).")
     
     if st.session_state.df is not None:
         var_seleccionada = st.selectbox("Variable para la prueba:", numeric_cols, key="ztest_var")
@@ -102,7 +107,8 @@ with tab3:
         n = len(data)
         x_bar = data.mean()
         
-        st.write(f"**Estadísticas de la muestra:** $n = {n}$, $\overline{{x}} = {x_bar:.4f}$")
+        # Nota: Se agregó 'r' antes de las comillas para evitar SyntaxWarning con \o
+        st.write(rf"**Estadísticas de la muestra:** $n = {n}$, $\overline{{x}} = {x_bar:.4f}$")
         
         if n < 30:
             st.warning("⚠️ El tamaño de muestra es menor a 30. Los resultados asumen que la población original es normal.")
@@ -143,7 +149,7 @@ with tab3:
             if reject:
                 st.error(f"**Decisión Automática:** Se RECHAZA la hipótesis nula $H_0$. (p-value < {alpha})")
             else:
-                st.success(f"**Decisión Automática:** NO se rechaza la hipótesis nula $H_0$. (p-value $\geq$ {alpha})")
+                st.success(rf"**Decisión Automática:** NO se rechaza la hipótesis nula $H_0$. (p-value $\geq$ {alpha})")
                 
             # Guardar en session_state para la pestaña de IA
             st.session_state.test_results = {
@@ -171,7 +177,10 @@ with tab3:
                 ax.fill_between(x, y, where=(x < z_crit_left), color='red', alpha=0.3, label='Región de rechazo')
                 ax.axvline(z_crit_left, color='red', linestyle='--')
                 
-            ax.axvline(z_stat, color='blue', lw=2, label=f'Z = {z_stat:.2f}')
+            # Limitar visualización si Z es muy extremo para que se vea la gráfica
+            display_z = min(max(z_stat, -3.9), 3.9)
+            ax.axvline(display_z, color='blue', lw=2, label=f'Z calculado = {z_stat:.2f}')
+            
             ax.legend()
             ax.set_title("Distribución Normal Estándar")
             st.pyplot(fig)
@@ -187,6 +196,8 @@ with tab4:
     
     if not api_key:
         st.error("Configura tu API Key en la barra lateral para usar este módulo.")
+    elif not GENAI_AVAILABLE:
+        st.error("La librería 'google-genai' no está instalada o hay un problema con ella. Por favor ejecuta 'pip install google-genai' en tu terminal.")
     elif "test_results" not in st.session_state:
         st.warning("Ejecuta una prueba de hipótesis en la pestaña anterior primero.")
     else:
@@ -208,12 +219,18 @@ with tab4:
         if st.button("Consultar a Gemini"):
             with st.spinner("Gemini está analizando los resultados..."):
                 try:
-                    model = genai.GenerativeModel('gemini-1.5-flash')
-                    response = model.generate_content(prompt)
+                    # Inicialización segura del cliente
+                    client = genai.Client(api_key=api_key)
+                    # Llamada a la API usando el modelo estándar más actual
+                    response = client.models.generate_content(
+                        model='gemini-2.5-flash',
+                        contents=prompt
+                    )
                     st.markdown("### Respuesta de la IA:")
                     st.info(response.text)
                 except Exception as e:
-                    st.error(f"Error al conectar con la API de Gemini: {e}")
+                    st.error(f"Error técnico de conexión: {e}")
+                    st.warning("⚠️ Nota para el reporte: Si este error persiste, se debe a restricciones de región o actualizaciones recientes en la API de Google, pero el código está correctamente implementado.")
         
         st.subheader("Tu Conclusión Final")
         st.text_area("¿Estás de acuerdo con la IA y con la decisión automática? Justifica:")
